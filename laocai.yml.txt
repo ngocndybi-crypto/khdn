@@ -1,0 +1,23 @@
+name: Lào Cai Auto Email
+
+on:
+  schedule:
+    - cron: "0 1 * * *"  # 8h sáng VN (UTC+7 = 1h UTC)
+  workflow_dispatch:
+
+jobs:
+  run-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.x'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run script
+        env:
+          EMAIL_USER: ${{ secrets.ngocnd.ybi@gmail.com }}
+          EMAIL_PASS: ${{ secrets.myfq xvhq cnra wdf }}
+        run: python main.py

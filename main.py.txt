@@ -1,0 +1,81 @@
+import requests
+import csv
+import smtplib
+from datetime import datetime, timedelta
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.mime.base import MIMEBase
+from email import encoders
+import os
+
+# --- Cấu hình ---
+EMAIL_USER = os.getenv("ngocnd.ybi@gmail.com")
+EMAIL_PASS = os.getenv("myfq xvhq cnra wdf")
+EMAIL_TO = "haupt.ktnn7@gmail.com"
+
+BASE_URL = "https://dangkylanhdoanh.gov.vn/api/enterprise-search"
+
+def get_data(date_str):
+    payload = {
+        "province": "Lào Cai",
+        "registrationDate": date_str
+    }
+    r = requests.get(BASE_URL, params=payload)
+    r.raise_for_status()
+    return r.json() if r.text else []
+
+def save_csv(data, filename):
+    if not data:
+        return
+    keys = data[0].keys()
+    with open(filename, "w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.DictWriter(f, fieldnames=keys)
+        writer.writeheader()
+        writer.writerows(data)
+
+def send_email(today_file, yesterday_file, today_data, yesterday_data):
+    msg = MIMEMultipart()
+    msg["From"] = EMAIL_USER
+    msg["To"] = EMAIL_TO
+    msg["Subject"] = f"Doanh nghiệp mới tỉnh Lào Cai - {datetime.now().strftime('%d/%m/%Y')}"
+
+    html_content = f"""
+    <h3>Doanh nghiệp mới hôm nay ({len(today_data)}):</h3>
+    <table border="1">
+        <tr>{"".join(f"<th>{k}</th>" for k in today_data[0].keys())}</tr>
+        {"".join("<tr>" + "".join(f"<td>{v}</td>" for v in row.values()) + "</tr>" for row in today_data)}
+    </table>
+    <br>
+    <h3>Doanh nghiệp hôm qua ({len(yesterday_data)}):</h3>
+    <table border="1">
+        <tr>{"".join(f"<th>{k}</th>" for k in yesterday_data[0].keys())}</tr>
+        {"".join("<tr>" + "".join(f"<td>{v}</td>" for v in row.values()) + "</tr>" for row in yesterday_data)}
+    </table>
+    """
+    msg.attach(MIMEText(html_content, "html", "utf-8"))
+
+    for file in [today_file, yesterday_file]:
+        if os.path.exists(file):
+            part = MIMEBase("application", "octet-stream")
+            with open(file, "rb") as f:
+                part.set_payload(f.read())
+            encoders.encode_base64(part)
+            part.add_header("Content-Disposition", f"attachment; filename={os.path.basename(file)}")
+            msg.attach(part)
+
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        server.login(EMAIL_USER, EMAIL_PASS)
+        server.send_message(msg)
+
+if __name__ == "__main__":
+    today = datetime.now().strftime("%Y-%m-%d")
+    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+
+    today_data = get_data(today)
+    yesterday_data = get_data(yesterday)
+
+    save_csv(today_data, "laocai_today.csv")
+    save_csv(yesterday_data, "laocai_yesterday.csv")
+
+    if today_data or yesterday_data:
+        send_email("laocai_today.csv", "laocai_yesterday.csv", today_data, yesterday_data)
